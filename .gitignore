@@ -27,6 +27,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+.openai/dev.log
+.openai/dev.err.log
 
 # env files (can opt-in for committing if needed)
 .env*

@@ -42,17 +42,33 @@ test("server-renders the Report A Thulla product shell", async () => {
 });
 
 test("ships product metadata and removes starter-only dependencies", async () => {
-  const [layout, page, manifest, packageJson] = await Promise.all([
-    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/manifest.ts", import.meta.url), "utf8"),
-    readFile(new URL("../package.json", import.meta.url), "utf8"),
-  ]);
+  const [layout, page, manifest, packageJson, liveMap, authRoute, mapsRoute] =
+    await Promise.all([
+      readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+      readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+      readFile(new URL("../app/manifest.ts", import.meta.url), "utf8"),
+      readFile(new URL("../package.json", import.meta.url), "utf8"),
+      readFile(
+        new URL("../app/components/LiveGoogleMap.tsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(new URL("../app/api/me/route.ts", import.meta.url), "utf8"),
+      readFile(
+        new URL("../app/api/maps-config/route.ts", import.meta.url),
+        "utf8",
+      ),
+    ]);
 
   assert.match(layout, /Report A Thulla/);
   assert.match(layout, /og\.png/);
   assert.match(page, /REPORT A THULLA/);
   assert.match(page, /serviceWorker\.register/);
+  assert.match(page, /signin-with-chatgpt/);
+  assert.match(page, /LiveGoogleMap/);
+  assert.match(liveMap, /navigator\.geolocation\.watchPosition/);
+  assert.match(liveMap, /maps\.googleapis\.com\/maps\/api\/js/);
+  assert.match(authRoute, /getChatGPTUser/);
+  assert.match(mapsRoute, /GOOGLE_MAPS_BROWSER_KEY/);
   assert.match(manifest, /standalone/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await assert.rejects(access(new URL("app/_sites-preview", projectRoot)));

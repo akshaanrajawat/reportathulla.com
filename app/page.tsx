@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LiveGoogleMap } from "./components/LiveGoogleMap";
 
 type ReportStatus = "fresh" | "unconfirmed" | "clear";
 type ReportKind = "presence" | "barrier" | "crowd" | "force" | "clear";
@@ -18,6 +19,14 @@ type Report = {
   kind: ReportKind;
   x: number;
   y: number;
+  latitude: number;
+  longitude: number;
+};
+
+type AuthUser = {
+  displayName: string;
+  email: string;
+  fullName: string | null;
 };
 
 const initialReports: Report[] = [
@@ -34,6 +43,8 @@ const initialReports: Report[] = [
     kind: "crowd",
     x: 70,
     y: 31,
+    latitude: 28.6677,
+    longitude: 77.2273,
   },
   {
     id: 2,
@@ -48,6 +59,8 @@ const initialReports: Report[] = [
     kind: "barrier",
     x: 30,
     y: 55,
+    latitude: 28.6519,
+    longitude: 77.1909,
   },
   {
     id: 3,
@@ -62,6 +75,8 @@ const initialReports: Report[] = [
     kind: "presence",
     x: 62,
     y: 45,
+    latitude: 28.6507,
+    longitude: 77.2334,
   },
   {
     id: 4,
@@ -76,6 +91,8 @@ const initialReports: Report[] = [
     kind: "clear",
     x: 67,
     y: 69,
+    latitude: 28.6129,
+    longitude: 77.2295,
   },
 ];
 
@@ -89,19 +106,6 @@ const reportTypes = [
   ["Tear gas / water cannon", "Active crowd-control measures"],
   ["Area clear", "Police leaving or situation cleared"],
   ["Other", "Something else observable"],
-];
-
-const mapLabels = [
-  ["KINGSWAY CAMP", 49, 13],
-  ["NORTH DELHI", 55, 25],
-  ["SADAR BAZAR", 48, 36],
-  ["CHANDNI CHOWK", 57, 45],
-  ["KAROL BAGH", 15, 50],
-  ["PAHARGANJ", 52, 53],
-  ["CONNAUGHT PLACE", 43, 61],
-  ["RAJINDER NAGAR", 34, 71],
-  ["INDIA GATE", 73, 76],
-  ["LAJPAT NAGAR", 76, 90],
 ];
 
 function StatusMark({ status }: { status: ReportStatus }) {
@@ -172,6 +176,10 @@ function ReportModal({
   const [location, setLocation] = useState("Connaught Place, Delhi");
   const [description, setDescription] = useState("");
   const [locating, setLocating] = useState(false);
+  const [coordinates, setCoordinates] = useState({
+    latitude: 28.6139,
+    longitude: 77.209,
+  });
 
   const detectLocation = () => {
     setLocating(true);
@@ -182,7 +190,11 @@ function ReportModal({
     }
 
     navigator.geolocation.getCurrentPosition(
-      () => {
+      (position) => {
+        setCoordinates({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
         setLocation("Current location detected — pin ready to adjust");
         setLocating(false);
       },
@@ -225,6 +237,8 @@ function ReportModal({
                 : "presence",
       x: 47,
       y: 57,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
     });
     setStep(3);
   };
@@ -373,26 +387,61 @@ function ReportModal({
   );
 }
 
-function SignInModal({ onClose }: { onClose: () => void }) {
+function SignInModal({
+  onClose,
+  user,
+}: {
+  onClose: () => void;
+  user: AuthUser | null;
+}) {
   return (
     <div className="modal-backdrop" role="presentation">
       <section className="sign-in-modal paper-panel" role="dialog" aria-modal="true">
         <button className="icon-button close-signin" onClick={onClose} type="button">
           ×
         </button>
-        <p className="kicker">OPTIONAL ACCOUNT</p>
-        <h2>SIGN IN. STAY LOW-KEY.</h2>
-        <p>
-          You do not need a public profile to report. An account helps you track corrections,
-          follow locations, and see moderation decisions.
-        </p>
-        <button className="auth-button" type="button">
-          Continue with phone
-        </button>
-        <button className="auth-button inverted" type="button">
-          Continue with email
-        </button>
-        <small>This prototype does not create real accounts yet.</small>
+        {user ? (
+          <>
+            <span className="account-avatar">
+              {user.displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <p className="kicker">ACCOUNT VERIFIED</p>
+            <h2>YOU&apos;RE SIGNED IN.</h2>
+            <p className="account-name">{user.displayName}</p>
+            <p className="account-email">{user.email}</p>
+            <div className="account-benefits">
+              <span>✓ Track your submissions</span>
+              <span>✓ Follow locations and events</span>
+              <span>✓ Receive moderation decisions</span>
+            </div>
+            <a
+              className="auth-button signout-link"
+              href="/signout-with-chatgpt?return_to=/"
+            >
+              Sign out
+            </a>
+          </>
+        ) : (
+          <>
+            <p className="kicker">OPTIONAL ACCOUNT</p>
+            <h2>SIGN IN. STAY LOW-KEY.</h2>
+            <p>
+              Your public reports remain anonymous. Signing in privately lets
+              you track corrections, follow locations, and see moderation
+              decisions.
+            </p>
+            <a
+              className="auth-button chatgpt-auth-link"
+              href="/signin-with-chatgpt?return_to=/"
+            >
+              Continue with ChatGPT <span>→</span>
+            </a>
+            <small>
+              Authentication is handled securely by ChatGPT. Your email is
+              never shown on public reports.
+            </small>
+          </>
+        )}
       </section>
     </div>
   );
@@ -404,8 +453,7 @@ export default function Home() {
   const [activeView, setActiveView] = useState<"map" | "trending" | "rights">("map");
   const [showReport, setShowReport] = useState(false);
   const [showSignIn, setShowSignIn] = useState(false);
-  const [mapScale, setMapScale] = useState(1);
-  const [locationMessage, setLocationMessage] = useState("");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
 
   const activeReport = useMemo(
     () => reports.find((report) => report.id === activeId) ?? reports[0],
@@ -416,6 +464,13 @@ export default function Home() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
+
+    fetch("/api/me", { credentials: "same-origin" })
+      .then((response) => response.json())
+      .then((payload: { user?: AuthUser | null }) => {
+        setAuthUser(payload.user ?? null);
+      })
+      .catch(() => setAuthUser(null));
   }, []);
 
   const confirmReport = (id: number) => {
@@ -447,19 +502,6 @@ export default function Home() {
             }
           : report,
       ),
-    );
-  };
-
-  const locateUser = () => {
-    setLocationMessage("Locating…");
-    if (!navigator.geolocation) {
-      setLocationMessage("Location unavailable");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      () => setLocationMessage("You are near the centre of this demo map"),
-      () => setLocationMessage("Enable location to centre the map"),
-      { timeout: 7000 },
     );
   };
 
@@ -503,7 +545,7 @@ export default function Home() {
           </button>
         </nav>
         <button className="sign-in-button" onClick={() => setShowSignIn(true)} type="button">
-          Sign in
+          {authUser ? authUser.displayName.split(" ")[0] : "Sign in"}
         </button>
         <span className="crosshair" aria-hidden="true" />
       </header>
@@ -511,34 +553,11 @@ export default function Home() {
       {activeView === "map" && (
         <section className="dashboard" aria-label="Live community police activity map">
           <div className="map-panel">
-            <div className="map-texture" style={{ transform: `scale(${mapScale})` }}>
-              {Array.from({ length: 15 }).map((_, index) => (
-                <span className={`road road-${index + 1}`} key={index} />
-              ))}
-              {mapLabels.map(([label, x, y]) => (
-                <span
-                  className="map-label"
-                  key={label}
-                  style={{ left: `${x}%`, top: `${y}%` }}
-                >
-                  {label}
-                </span>
-              ))}
-              <span className="city-label">DELHI</span>
-
-              {reports.map((report) => (
-                <button
-                  className={`map-pin ${report.kind} ${activeId === report.id ? "active" : ""}`}
-                  key={report.id}
-                  onClick={() => setActiveId(report.id)}
-                  style={{ left: `${report.x}%`, top: `${report.y}%` }}
-                  type="button"
-                  aria-label={`${report.type} at ${report.location}`}
-                >
-                  <span>{report.kind === "clear" ? "✓" : report.kind === "barrier" ? "///" : "P"}</span>
-                </button>
-              ))}
-            </div>
+            <LiveGoogleMap
+              reports={reports}
+              activeId={activeId}
+              onSelect={setActiveId}
+            />
 
             <div className="hero-copy">
               <p className="live-kicker">
@@ -553,8 +572,7 @@ export default function Home() {
             </div>
 
             <div
-              className={`active-callout ${activeReport.kind}`}
-              style={{ left: `${Math.min(activeReport.x + 4, 66)}%`, top: `${Math.max(activeReport.y - 11, 21)}%` }}
+              className={`active-callout live-map-callout ${activeReport.kind}`}
             >
               <button onClick={() => setActiveId(0)} type="button" aria-label="Close report preview">
                 ×
@@ -565,27 +583,6 @@ export default function Home() {
               <small>{activeReport.location}</small>
               <p>{activeReport.detail}</p>
               <b>{activeReport.status}</b>
-            </div>
-
-            <div className="map-controls">
-              <button
-                onClick={() => setMapScale((scale) => Math.min(scale + 0.08, 1.32))}
-                type="button"
-                aria-label="Zoom in"
-              >
-                +
-              </button>
-              <button
-                onClick={() => setMapScale((scale) => Math.max(scale - 0.08, 0.88))}
-                type="button"
-                aria-label="Zoom out"
-              >
-                −
-              </button>
-              <button className="locate-button" onClick={locateUser} type="button">
-                <span>◎</span> LOCATE ME
-              </button>
-              {locationMessage && <small>{locationMessage}</small>}
             </div>
 
             <article className="report-detail-card">
@@ -745,7 +742,12 @@ export default function Home() {
       </nav>
 
       {showReport && <ReportModal onClose={() => setShowReport(false)} onSubmit={addReport} />}
-      {showSignIn && <SignInModal onClose={() => setShowSignIn(false)} />}
+      {showSignIn && (
+        <SignInModal
+          onClose={() => setShowSignIn(false)}
+          user={authUser}
+        />
+      )}
     </main>
   );
 }
